@@ -11,6 +11,19 @@ export default defineConfig(() => {
 
   return {
     base,
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'firebase-core', priority: 10, test: /node_modules\/@firebase\/(app|util|component|logger)\// },
+              { name: 'firestore', test: /node_modules[\\/]@firebase[\\/]firestore[\\/]/ },
+              { name: 'react-dom', test: /node_modules[\\/]react-dom[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -59,6 +72,12 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
             {
+              // Solo imágenes locales de la interfaz. Las fotos de usuarios quedan fuera.
+              urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.includes('/assets/') && url.pathname.endsWith('.jpg'),
+              handler: 'CacheFirst',
+              options: { cacheName: 'policircular-static-jpg', expiration: { maxEntries: 8 } },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
@@ -103,8 +122,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
@@ -114,7 +133,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

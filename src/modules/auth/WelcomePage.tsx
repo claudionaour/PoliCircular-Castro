@@ -87,6 +87,7 @@ export const WelcomePage: React.FC = () => {
           <div className="lg:col-span-6">
             <div className="h-full min-h-[300px] lg:min-h-[440px] rounded-3xl overflow-hidden border border-[#244B73] bg-[#102C49]">
               <ImageWithFallback
+                priority
                 src={heroCastroImg}
                 alt="Comunidad de Castro compartiendo libros, ropa y herramientas en espacio de economía circular"
                 className="w-full h-full object-cover"

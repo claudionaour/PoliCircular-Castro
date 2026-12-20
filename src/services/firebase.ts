@@ -1,34 +1,13 @@
-import { getApp, getApps, initializeApp } from 'firebase/app';
-import {
-  browserLocalPersistence,
-  getAuth,
-  setPersistence,
-} from 'firebase/auth';
 import {
   Timestamp,
-  doc,
-  getDocFromServer,
   getFirestore,
 } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig?.apiKey &&
-    firebaseConfig?.projectId &&
-    firebaseConfig?.firestoreDatabaseId
-);
-
-export const ENABLE_CLOUD_FUNCTIONS =
-  import.meta.env.VITE_ENABLE_CLOUD_FUNCTIONS === 'true';
-
-export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
-
-setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.warn('No se pudo fijar browserLocalPersistence en Firebase Auth:', err);
-});
+import { app, auth } from './firebaseClient';
+export { app, auth, isFirebaseConfigured, ENABLE_CLOUD_FUNCTIONS } from './firebaseClient';
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const storage = getStorage(app);
@@ -89,20 +68,6 @@ export function handleFirestoreError(
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
-}
-
-let connectionTested = false;
-
-export async function testFirestoreConnection(): Promise<void> {
-  if (connectionTested) return;
-  connectionTested = true;
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Por favor revisa la configuración de Firebase Firestore.');
-    }
-  }
 }
 
 export function toIsoString(val: unknown): string {
