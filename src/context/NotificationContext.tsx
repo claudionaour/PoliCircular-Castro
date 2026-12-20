@@ -45,12 +45,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     subscriptionRef.current = alertSubscription;
   }, [alertSubscription]);
 
+  const session = useRef(0);
   const refresh = useCallback(async () => {
     if (!user || !isFirebaseConfigured || !isEmailVerified) {
       setNotifications([]);
       setAlertSubscription(null);
       return;
     }
+    const current = session.current;
     setLoading(true);
     setLoadingSubscription(true);
     try {
@@ -58,16 +60,26 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         listNotifications(user.uid).catch(() => []),
         getProductAlertSubscription(user.uid).catch(() => null),
       ]);
+      if (current !== session.current) return;
       setNotifications(items);
       setAlertSubscription(sub);
     } finally {
-      setLoading(false);
-      setLoadingSubscription(false);
+      if (current === session.current) {
+        setLoading(false);
+        setLoadingSubscription(false);
+      }
     }
   }, [user, isEmailVerified]);
 
   useEffect(() => {
-    refresh();
+    setNotifications([]);
+    setAlertSubscription(null);
+    subscriptionRef.current = null;
+    setLatestAlert(null);
+    setLoading(false);
+    setLoadingSubscription(false);
+    void refresh();
+    return () => { session.current++; };
   }, [refresh]);
 
   useEffect(() => {
@@ -76,7 +88,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return;
     }
 
+    let active = true;
     const channel = subscribeUserNotifications(user.uid, (incoming, isRealtime) => {
+      if (!active) return;
       setNotifications((prev) => {
         if (prev.some((n) => n.id === incoming.id)) return prev;
         return [incoming, ...prev]
@@ -95,7 +109,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           try {
             new Notification(incoming.title, {
               body: incoming.body,
-              icon: '/pwa-192x192.png',
+              icon: `${import.meta.env.BASE_URL}pwa-192x192.png`,
             });
           } catch {
             // Ignorar si el navegador restringe el constructor Notification directo
@@ -107,12 +121,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     registerUserPushToken(user.uid).catch(() => {});
     let unsubForeground = () => {};
     listenForegroundPushMessages(() => {
-      refresh().catch(() => {});
+      if (active) refresh().catch(() => {});
     }).then((fn) => {
-      unsubForeground = fn;
-    });
+      if (active) unsubForeground = fn;
+      else fn();
+    }).catch((err) => console.warn('No se pudo iniciar la escucha de alertas', err));
 
     return () => {
+      active = false;
       channel.unsubscribe();
       unsubForeground();
     };
@@ -142,8 +158,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (!user) {
         throw new Error('Inicia sesión para guardar tus alertas.');
       }
+      const current = session.current;
       const saved = await saveProductAlertSubscription(user.uid, input);
-      setAlertSubscription(saved);
+      if (current === session.current) setAlertSubscription(saved);
       return saved;
     },
     [user]
