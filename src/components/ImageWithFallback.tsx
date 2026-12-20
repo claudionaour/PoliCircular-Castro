@@ -5,6 +5,7 @@ interface ImageWithFallbackProps {
   src?: string | null;
   alt: string;
   className?: string;
+  priority?: boolean;
   fallbackTitle?: string;
 }
 
@@ -12,11 +13,12 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
   src,
   alt,
   className = 'w-full h-full object-cover',
+  priority = false,
   fallbackTitle,
 }) => {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string>();
 
-  if (!src || failed) {
+  if (!src || src === failedSrc) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-[#081626] text-slate-300 p-4 text-center ${className}`}
@@ -38,9 +40,11 @@ export const ImageWithFallback: React.FC<ImageWithFallbackProps> = ({
       src={src}
       alt={alt}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className={className}
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : "auto"}
+      decoding="async"
     />
   );
 };

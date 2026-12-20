@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useMemo, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BellRing,
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
-import { listApprovedProducts, subscribeNewCatalogProducts } from '../../services/productService';
+import { filterProducts, listApprovedProducts, subscribeNewCatalogProducts } from '../../services/productService';
 import {
   listActiveCommunes,
   listCategories,
@@ -52,7 +52,7 @@ export const ExplorePage: React.FC = () => {
   const [showAlertPanel, setShowAlertPanel] = useState(false);
   const [liveNewTitle, setLiveNewTitle] = useState<string | null>(null);
 
-  const [products, setProducts] = useState<Product[]>([]);
+  const [catalog, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [communes, setCommunes] = useState<Commune[]>([]);
   const [sectors, setSectors] = useState<Sector[]>([]);
@@ -86,35 +86,34 @@ export const ExplorePage: React.FC = () => {
       setSectorId('');
       return;
     }
-    listSectorsByCommune(communeId, true).then(setSectors).catch(() => setSectors([]));
+    let active = true;
+    setSectors([]);
+    listSectorsByCommune(communeId, true)
+      .then(items => { if (active) setSectors(items); })
+      .catch(() => { if (active) setSectors([]); });
+    return () => { active = false; };
   }, [communeId]);
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const items = await listApprovedProducts({
-        search,
-        categoryId: categoryId || undefined,
-        communeId: communeId || undefined,
-        sectorId: sectorId || undefined,
-        modality,
-        condition,
-        dateRange,
-        onlyAvailable: true,
-      });
-      setProducts(items);
-      setSwipeIndex(0);
-    } catch {
-      setProducts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [search, categoryId, communeId, sectorId, modality, condition, dateRange]);
+  const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const loadProducts = () => setRevision(n => n + 1);
 
   useEffect(() => {
-    const timer = setTimeout(loadProducts, 200);
-    return () => clearTimeout(timer);
-  }, [loadProducts]);
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    listApprovedProducts()
+      .then(items => { if (active) setProducts(items); })
+      .catch(() => { if (active) setLoadError(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [revision]);
+
+  const products = useMemo(() => filterProducts(catalog, {
+    search, categoryId, communeId, sectorId, modality, condition, dateRange,
+  }), [catalog, search, categoryId, communeId, sectorId, modality, condition, dateRange]);
+
+  useEffect(() => { setSwipeIndex(0); }, [products]);
 
   useEffect(() => {
     if (!isFirebaseConfigured) return;
@@ -308,6 +307,7 @@ export const ExplorePage: React.FC = () => {
             <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
+              aria-label="Buscar por nombre o descripción"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nombre o descripción..."
@@ -352,7 +352,7 @@ export const ExplorePage: React.FC = () => {
 
             <select
               value={communeId}
-              onChange={(e) => setCommuneId(e.target.value)}
+              onChange={(e) => { setSectorId(''); setCommuneId(e.target.value); }}
               aria-label="Filtrar por comuna"
               className="rounded-xl border border-[#2D557F] bg-[#0B1E33] text-white px-3 py-2 text-xs"
             >
@@ -432,6 +432,11 @@ export const ExplorePage: React.FC = () => {
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} className="h-80 rounded-2xl bg-[#102C49] border border-[#244B73] animate-pulse" />
           ))}
+        </div>
+      ) : loadError ? (
+        <div role="alert" className="rounded-2xl bg-[#102C49] p-8 text-center text-white">
+          <p>No pudimos cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.</p>
+          <button type="button" className="mt-3 underline p-3" onClick={loadProducts}>Reintentar</button>
         </div>
       ) : products.length === 0 ? (
         <div className="rounded-2xl bg-[#102C49] border border-[#244B73] p-10 text-center space-y-3">

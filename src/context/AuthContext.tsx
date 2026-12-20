@@ -1,17 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut as firebaseSignOut, type User } from 'firebase/auth';
 import {
   auth,
   isFirebaseConfigured,
-  testFirestoreConnection,
-} from '../services/firebase';
-import {
-  ensureBootstrapProfile,
-  fetchUserProfile,
-  fetchUserRoles,
-  signOutUser,
-} from '../services/authService';
-import { ensureInitialTerritorialSeed } from '../services/seedService';
+} from '../services/firebaseClient';
 import type { Profile, UserRole } from '../types/domain';
 
 interface AuthContextValue {
@@ -44,6 +36,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const id = ++requestId.current;
     const isCurrent = () => id === requestId.current && auth.currentUser === firebaseUser;
     try {
+      const { ensureBootstrapProfile, fetchUserProfile, fetchUserRoles } = await import('../services/authService');
+      if (!isCurrent()) return;
       await ensureBootstrapProfile(firebaseUser).catch((err) => {
         console.warn('Bootstrap de perfil pendiente:', err);
       });
@@ -59,9 +53,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const isAdminUser =
         userRoles.includes('admin') || userRoles.includes('super_admin');
       if (isAdminUser) {
-        ensureInitialTerritorialSeed().catch((err) => {
-          console.warn('Semilla territorial inicial pendiente:', err);
-        });
+        import('../services/seedService')
+          .then(service => isCurrent() ? service.ensureInitialTerritorialSeed() : undefined)
+          .catch((err) => {
+            console.warn('Semilla territorial inicial pendiente:', err);
+          });
       }
     } catch {
       if (!isCurrent()) return;
@@ -78,7 +74,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    testFirestoreConnection();
     let active = true;
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
@@ -120,7 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = useCallback(async () => {
     if (!isFirebaseConfigured) return;
-    await signOutUser();
+    await firebaseSignOut(auth);
     if (auth.currentUser) return;
     requestId.current++;
     setLoading(false);

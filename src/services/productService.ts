@@ -40,6 +40,48 @@ function normalizeSearchText(text: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+export function filterProducts(source: Product[], filters: ProductFilters): Product[] {
+  let items = [...source];
+  if (filters.onlyAvailable !== false) {
+    items = items.filter((p) => p.available_quantity > 0);
+  }
+  if (filters.categoryId) {
+    items = items.filter((p) => p.category_id === filters.categoryId);
+  }
+  if (filters.communeId) {
+    items = items.filter((p) => p.commune_id === filters.communeId);
+  }
+  if (filters.sectorId) {
+    items = items.filter((p) => p.sector_id === filters.sectorId);
+  }
+  if (filters.modality) {
+    items = items.filter((p) => p.modality === filters.modality);
+  }
+  if (filters.condition) {
+    items = items.filter((p) => p.condition === filters.condition);
+  }
+  if (filters.dateRange === '7d') {
+    const cutoff = Date.now() - 7 * 86400000;
+    items = items.filter((p) => new Date(p.created_at).getTime() >= cutoff);
+  } else if (filters.dateRange === '30d') {
+    const cutoff = Date.now() - 30 * 86400000;
+    items = items.filter((p) => new Date(p.created_at).getTime() >= cutoff);
+  }
+  if (filters.search?.trim()) {
+    const qNorm = normalizeSearchText(filters.search.trim());
+    items = items.filter(
+      (p) =>
+        normalizeSearchText(p.title).includes(qNorm) ||
+        normalizeSearchText(p.description).includes(qNorm) ||
+        normalizeSearchText(p.categories?.name || '').includes(qNorm)
+    );
+  }
+
+  return items.sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+}
+
 export async function listApprovedProducts(filters: ProductFilters = {}): Promise<Product[]> {
   try {
     const snap = await getDocs(
@@ -56,48 +98,11 @@ export async function listApprovedProducts(filters: ProductFilters = {}): Promis
       fetchImagesByProductIds(productIds),
     ]);
 
-    let items = snap.docs.map((docSnap) =>
+    const items = snap.docs.map((docSnap) =>
       hydrateProductDoc(docSnap.id, docSnap.data(), { ...maps, profiles, images })
     );
 
-    if (filters.onlyAvailable !== false) {
-      items = items.filter((p) => p.available_quantity > 0);
-    }
-    if (filters.categoryId) {
-      items = items.filter((p) => p.category_id === filters.categoryId);
-    }
-    if (filters.communeId) {
-      items = items.filter((p) => p.commune_id === filters.communeId);
-    }
-    if (filters.sectorId) {
-      items = items.filter((p) => p.sector_id === filters.sectorId);
-    }
-    if (filters.modality) {
-      items = items.filter((p) => p.modality === filters.modality);
-    }
-    if (filters.condition) {
-      items = items.filter((p) => p.condition === filters.condition);
-    }
-    if (filters.dateRange === '7d') {
-      const cutoff = Date.now() - 7 * 86400000;
-      items = items.filter((p) => new Date(p.created_at).getTime() >= cutoff);
-    } else if (filters.dateRange === '30d') {
-      const cutoff = Date.now() - 30 * 86400000;
-      items = items.filter((p) => new Date(p.created_at).getTime() >= cutoff);
-    }
-    if (filters.search?.trim()) {
-      const qNorm = normalizeSearchText(filters.search.trim());
-      items = items.filter(
-        (p) =>
-          normalizeSearchText(p.title).includes(qNorm) ||
-          normalizeSearchText(p.description).includes(qNorm) ||
-          normalizeSearchText(p.categories?.name || '').includes(qNorm)
-      );
-    }
-
-    return items.sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
+    return filterProducts(items, filters);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'products');
   }
