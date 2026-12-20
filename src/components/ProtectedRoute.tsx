@@ -34,7 +34,7 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ childr
 };
 
 export const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, loading, isModerator } = useAuth();
+  const { user, loading, profile, isModerator } = useAuth();
 
   if (loading) {
     return (
@@ -44,7 +44,7 @@ export const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }
     );
   }
 
-  if (!user || !isModerator) {
+  if (!user || profile?.is_suspended || !isModerator) {
     return <Navigate to="/inicio" replace />;
   }
 
